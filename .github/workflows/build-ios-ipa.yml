@@ -2,7 +2,7 @@ name: Build BotArk iOS IPA
 on:
   workflow_dispatch:
 jobs:
-  buildmacos-latest
+  build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
