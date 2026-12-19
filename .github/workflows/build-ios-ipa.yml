@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 jobs:
   buildmacos-latest
-    runs-on: macos-latestl
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build unsigned app
