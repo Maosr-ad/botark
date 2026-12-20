@@ -23,6 +23,7 @@ export type PlatformId =
   | 'gemini'
   | 'gemini-web'
   | 'orca'
+  | 'today'
 
 /** Connection state of a single platform account. */
 export type ConnectionStatus = 'online' | 'busy' | 'attention' | 'offline' | 'error'
@@ -107,6 +108,11 @@ export interface IncomingMessage {
   createdAt: number
   /** Platform id of the message this replies to, when known. */
   replyTo?: string
+  /**
+   * True only when the adapter observed this message on an unsolicited proactive
+   * channel (not a BotArk send reply and not a native-web-UI 1-on-1 response).
+   */
+  spontaneous?: boolean
   widgets?: MuseOptionWidget[]
   tools?: MuseToolCall[]
   media?: MuseMediaPart[]

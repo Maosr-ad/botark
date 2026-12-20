@@ -368,6 +368,7 @@ export type MuseMainEvent =
       messageId: string
       text: string
       done: boolean
+      spontaneous?: boolean
       widgets?: MuseOptionWidgetView[]
       richWidgets?: MuseRichWidgetView[]
       tools?: MuseToolCallView[]
@@ -928,6 +929,18 @@ export type GrokRpcResponse =
   | { ok: true; data: unknown }
   | { ok: false; status: number; code?: string; message: string; body?: string }
 
+
+export const TODAY_CHANNELS = {
+  authStatus: 'bothub:today:auth-status',
+  listAccounts: 'bothub:today:list-accounts',
+  importCredentials: 'bothub:today:import-credentials',
+  clearAuth: 'bothub:today:clear-auth',
+  sendMessage: 'bothub:today:send-message',
+  messages: 'bothub:today:messages',
+  rpc: 'bothub:today:rpc',
+  openLogin: 'bothub:today:open-login',
+  cancelLogin: 'bothub:today:cancel-login'
+} as const
 
 export const HARK_CHANNELS = {
   openLogin: 'bothub:hark:open-login',
@@ -1543,7 +1556,7 @@ export interface SecurityStoreAudit {
 
 export interface SecurityAccountAudit {
   accountId: string
-  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca'
+  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca' | 'today'
   partition: string
   transportProtocol: string
   credentialIsolation: string
@@ -1570,7 +1583,7 @@ export interface SecurityVaultStatus {
 
 export interface VaultStatusRequest {
   accountId?: string
-  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca'
+  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca' | 'today'
 }
 
 export const CUE_CHANNELS = {
@@ -2183,18 +2196,26 @@ export interface GeminiWebAuthStatus {
   error?: string
 }
 
+export interface GeminiWebSendAttachment {
+  name: string
+  mimeType: string
+  size: number
+  dataBase64?: string
+}
+
 export interface GeminiWebSendRequest {
   accountId: string
   conversationId: string
   sessionId?: string
   text: string
+  attachments?: GeminiWebSendAttachment[]
   clientMessageId?: string
   gemId?: string
 }
 
 export type GeminiWebSendResponse =
   | { ok: true; sessionId: string; messageId: string }
-  | { ok: false; status: number; message: string }
+  | { ok: false; status: number; message: string; code?: string }
 
 export interface GeminiWebRpcRequest {
   accountId: string

@@ -5,7 +5,7 @@ import { AdapterError, type ConnectionStatus, type IncomingMessage, type SendRec
 import { createId } from '@shared/id'
 import { getBridge } from '@/lib/bridge'
 import { cancelPlatformTurn, useBotStore } from '@/store/botStore'
-import { SEND_HARD_TIMEOUT_MS, SEND_TIMEOUT_TEXT, SendTimeoutError, withTimeout } from '@/store/delivery'
+import { isSupersededTurnError, SEND_HARD_TIMEOUT_MS, SEND_TIMEOUT_TEXT, SendTimeoutError, withTimeout } from '@/store/delivery'
 import type { Bot } from '@/types'
 import {
   classifyRoomReply,
@@ -27,6 +27,7 @@ import {
   type RoomReference
 } from './model'
 import { createShardedRoomStorage } from './roomStorage'
+import { COORDINATOR_ROOM_SUFFIX } from './roomTitle'
 import { requestedTool } from './toolRequests'
 
 export interface RoomTurnProgress {
@@ -251,7 +252,7 @@ export function setRoomAdministrator(botId: string, enabled: boolean) {
   if (!enabled || !owner || !supportsCollabRooms(owner.platformId)) return
   const members = [owner, ...bots.filter((b) => b !== owner && supportsCollabRooms(b.platformId))].map(initialMember)
   const room: CollabRoom = {
-    id: createId('room'), title: owner.name + ' · 管理员调度', coordinatorId: owner.id,
+    id: createId('room'), title: owner.name + COORDINATOR_ROOM_SUFFIX, coordinatorId: owner.id,
     members: reconcileRoomMemberList(members, bots, accounts).members,
     messages: [], brief: '', mode: 'auto', limit: 8, createdAt: Date.now()
   }
@@ -309,6 +310,35 @@ const runs = new Map<string, {
 }>()
 const activeAccounts = new Set<string>()
 const roomById = (id: string) => useRooms.getState().rooms.find((r) => r.id === id)
+
+const forwardedSpontaneousRefs = new Set<string>()
+
+/** Append a bot-initiated message (not a room turn reply) to every room the bot belongs to. */
+export function appendSpontaneousBotMessage(botId: string, text: string, refId?: string): void {
+  const body = text.trim()
+  if (!body) return
+  const state = useRooms.getState()
+  for (const room of state.rooms) {
+    const member = room.members.find((m) => m.botId === botId)
+    if (!member) continue
+    // Per-room dedupe on the source message id (re-delivered events must not double-post).
+    if (refId) {
+      const key = `${room.id}|${botId}|${refId}`
+      if (forwardedSpontaneousRefs.has(key) ||
+        room.messages.some((m) => m.authorBotId === botId && m.sourceMessageId === refId)) continue
+      forwardedSpontaneousRefs.add(key)
+      if (forwardedSpontaneousRefs.size > 4000) {
+        forwardedSpontaneousRefs.delete(forwardedSpontaneousRefs.values().next().value!)
+      }
+    }
+    // Append only — never submitBrief() (which would stop an active run and re-trigger room turns).
+    const post: RoomMessage = {
+      id: createId('post'), author: member.name, authorBotId: botId, text: body,
+      ...(refId ? { sourceMessageId: refId } : {}), createdAt: Date.now()
+    }
+    update(room.id, (r) => ({ ...r, messages: [...r.messages, post] }))
+  }
+}
 
 export const roomRunFinished = (id: string) => runs.get(id)?.finished
 
@@ -1057,6 +1087,10 @@ export async function submitBrief(
         reply = await pending
       } catch (error) {
         signal.throwIfAborted()
+        if (isSupersededTurnError(error)) {
+          useRooms.setState((s) => ({ liveReplies: { ...s.liveReplies, [id]: undefined } }))
+          break
+        }
         failed.add(member.botId)
         const detail = error instanceof Error ? error.message : String(error)
         const delivered = error instanceof RoomTurnError && error.delivered

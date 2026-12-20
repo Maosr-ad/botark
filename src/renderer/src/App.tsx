@@ -8,6 +8,8 @@ import { Sidebar } from '@/components/sidebar/Sidebar'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { UpdateBanner } from '@/components/update/UpdateBanner'
 import { openSettingsFromMenu, useGlobalShortcuts } from '@/lib/shortcuts'
+import { getBridge } from '@/lib/bridge'
+import { startMcpAutoStart } from '@/services/mcpAutoStart'
 import { useRooms } from '@/rooms/roomStore'
 import { applySlackConnection } from '@/rooms/slackRooms'
 import { startAdapterBridge } from '@/services/adapterBridge'
@@ -81,7 +83,8 @@ export default function App() {
         account.platformId === 'antigravity' ||
         account.platformId === 'cue' ||
         account.platformId === 'ds-bot' ||
-        account.platformId === 'orca'
+        account.platformId === 'orca' ||
+        account.platformId === 'today'
       ) {
         void connectAccount(account.id)
       }
@@ -206,6 +209,11 @@ export default function App() {
   }, [])
 
   useEffect(() => startPrefsSync(), [])
+  useEffect(() => {
+    const workspace = getBridge()?.workspace
+    if (!workspace?.manage) return
+    return startMcpAutoStart((scope, request) => workspace.manage(scope, request))
+  }, [])
   useEffect(() => window.electron?.onOpenSettings?.(openSettingsFromMenu), [])
   useEffect(() => {
     // Only resume an explicitly connected bridge after a renderer reload.
